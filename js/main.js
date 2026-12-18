@@ -1350,36 +1350,72 @@ orderForm.addEventListener("submit", (event) => {
 
 const reservationForm = document.querySelector("#reservation-form");
 const reservationDate = document.querySelector("#reservation-date");
-const now = new Date();
-reservationDate.min = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+const reservationTime = document.querySelector("#reservation-time");
+const munichClock = new Intl.DateTimeFormat("de-DE", {
+  timeZone: "Europe/Berlin",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+
+function refreshReservationTimes(requireTime = false) {
+  const parts = Object.fromEntries(
+    munichClock.formatToParts(new Date()).map(({ type, value }) => [type, value]),
+  );
+  reservationDate.min = `${parts.year}-${parts.month}-${parts.day}`;
+  const today = reservationDate.value === reservationDate.min;
+  const now = `${parts.hour}:${parts.minute}`;
+  for (const option of reservationTime.options) {
+    if (option.value) option.disabled = today && option.value < now;
+  }
+
+  let error = "";
+  if (!reservationTime.querySelector("option:enabled")) {
+    error = "Für heute sind alle Zeiten vorbei. Bitte wählen Sie ein späteres Datum.";
+  } else if (reservationTime.value && reservationTime.selectedOptions[0].disabled) {
+    error = "Diese Uhrzeit ist bereits vorbei. Bitte wählen Sie eine spätere Zeit.";
+  } else if (requireTime && !reservationTime.value) {
+    error = "Bitte wählen Sie eine Uhrzeit.";
+  }
+  setFieldError(reservationTime, error);
+}
+
+refreshReservationTimes();
+reservationDate.addEventListener("input", () => refreshReservationTimes());
+reservationTime.addEventListener("focus", () =>
+  refreshReservationTimes(reservationTime.getAttribute("aria-invalid") === "true"),
+);
+window.addEventListener("pageshow", () => refreshReservationTimes());
 
 reservationForm.addEventListener("submit", (event) => {
   event.preventDefault();
+  refreshReservationTimes(true);
   const nameInput = document.querySelector("#reservation-name");
   const guestsInput = document.querySelector("#reservation-guests");
-  const dateInput = document.querySelector("#reservation-date");
-  const timeSelect = document.querySelector("#reservation-time");
   const phoneInput = document.querySelector("#reservation-phone");
   const noteInput = document.querySelector("#reservation-note");
   const name = nameInput.value.trim();
   const guests = Number(guestsInput.value);
-  const date = dateInput.value;
-  const time = timeSelect.value;
+  const date = reservationDate.value;
+  const time = reservationTime.value;
 
+  const guestsAreValid = Number.isInteger(guests) && guests >= 1 && guests <= 30;
   const dateIsValid = date && date >= reservationDate.min;
   setFieldError(nameInput, name ? "" : "Bitte geben Sie Ihren Namen ein.");
   setFieldError(
     guestsInput,
-    guests >= 1 && guests <= 30 ? "" : "Bitte wählen Sie 1 bis 30 Personen.",
+    guestsAreValid ? "" : "Bitte wählen Sie 1 bis 30 Personen (ganze Zahl).",
   );
   setFieldError(
-    dateInput,
+    reservationDate,
     dateIsValid ? "" : "Bitte wählen Sie ein gültiges Datum.",
   );
-  setFieldError(timeSelect, time ? "" : "Bitte wählen Sie eine Uhrzeit.");
-  if (!name || guests < 1 || guests > 30 || !dateIsValid || !time) {
-    const firstInvalid = reservationForm.querySelector('[aria-invalid="true"]');
-    firstInvalid?.focus();
+  const firstInvalid = reservationForm.querySelector('[aria-invalid="true"]');
+  if (firstInvalid) {
+    firstInvalid.focus();
     return;
   }
 
@@ -1404,6 +1440,7 @@ reservationForm.addEventListener("submit", (event) => {
     .join("\n");
   openWhatsApp(message);
 });
+reservationForm.querySelector('[type="submit"]').disabled = false;
 
 document
   .querySelectorAll("#order-form input, #reservation-form input, #reservation-time")
@@ -1472,6 +1509,13 @@ const heroObserver = new IntersectionObserver(
   { rootMargin: "-80px 0px 0px 0px", threshold: 0 },
 );
 heroObserver.observe(hero);
+
+// Keep the floating cart from covering the reservation fields or submit button.
+const cartLauncher = document.querySelector(".cart-launcher");
+const reservationObserver = new IntersectionObserver(([entry]) => {
+  cartLauncher.hidden = entry.isIntersecting;
+});
+reservationObserver.observe(reservationForm);
 
 const riceFall = document.querySelector("#rice-fall");
 const riceMotionPreference = window.matchMedia(

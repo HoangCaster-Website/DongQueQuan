@@ -1811,6 +1811,10 @@ address {
     transform 0.2s var(--ease);
 }
 
+.cart-launcher[hidden] {
+  display: none;
+}
+
 .cart-launcher:hover {
   background: var(--crimson);
   box-shadow: 0 18px 38px rgba(23, 23, 19, 0.24);
